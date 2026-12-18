@@ -1,8 +1,13 @@
 name: Telegram Smoke Test
 
 on:
-  workflow_dispatch:
-
+  workflow_call:
+    secrets:
+      TELEGRAM_BOT_TOKEN:
+        required: true
+      TELEGRAM_CHAT_ID:
+        required: true
+        
 jobs:
   send-test-message:
     runs-on: ubuntu-latest
