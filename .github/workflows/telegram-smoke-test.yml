@@ -7,6 +7,7 @@ on:
         required: true
       TELEGRAM_CHAT_ID:
         required: true
+  workflow_dispatch:
         
 jobs:
   send-test-message:
