@@ -37,7 +37,7 @@ except ImportError:
 
 from stock_strategies import loader
 from stock_strategies.market import get_market_state
-from stock_strategies.sheet import read_watchlist
+from stock_strategies.sheet import add_to_watchlist, read_watchlist, remove_from_watchlist
 
 from api.services.ai_generator import generate_strategy_with_ai
 from api.services.runs import RunBusy, RunManager
@@ -87,6 +87,16 @@ class AIGenerateIn(BaseModel):
 class RunIn(BaseModel):
     strategy_id: str = Field(..., pattern=r"^[a-zA-Z0-9_-]{1,100}$")
     limit: Optional[int] = Field(None, ge=1, le=1000, strict=True, description="只跑前 N 檔")
+
+
+class WatchlistIn(BaseModel):
+    stock_id: str = Field(..., pattern=r"^[A-Za-z0-9]{1,20}$")
+    name: str = Field("", max_length=60)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str):
+        return value.strip()
 
 
 # ---------- Routes ----------
@@ -156,6 +166,28 @@ def watchlist():
     except Exception as e:
         # 沒設定 Supabase 時不要整個 500
         return {"items": [], "error": str(e)}
+
+
+@app.post("/api/watchlist")
+def create_watchlist_item(payload: WatchlistIn):
+    try:
+        result = add_to_watchlist(payload.stock_id, payload.name)
+        return {"ok": True, **result}
+    except Exception as e:
+        raise HTTPException(500, f"新增觀察清單失敗：{e}") from e
+
+
+@app.delete("/api/watchlist/{stock_id}")
+def delete_watchlist_item(stock_id: str):
+    try:
+        result = remove_from_watchlist(stock_id)
+        if result["status"] == "not_found":
+            raise HTTPException(404, f"找不到觀察清單股票 {result['stock_id']}")
+        return {"ok": True, **result}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(500, f"移除觀察清單失敗：{e}") from e
 
 
 def _load_run_strategy(payload: RunIn):

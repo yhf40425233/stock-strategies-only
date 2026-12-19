@@ -57,6 +57,7 @@ export type RunJob = {
   result: RunResult | null;
   error: string | null;
 };
+export type WatchItem = { stock_id: string; name?: string; category?: string; enabled?: boolean };
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
@@ -102,7 +103,9 @@ export const api = {
   deleteStrategy: (id: string) => jfetch<{ ok: boolean }>(`/api/strategies/${encodeURIComponent(id)}`, { method: "DELETE" }),
   generateAI: (prompt: string, name?: string) => jfetch<Strategy>("/api/strategies/generate", { method: "POST", body: JSON.stringify({ prompt, name }) }, 120_000),
   getMarket: (signal?: AbortSignal) => jfetch<Market>("/api/market", { signal }),
-  getWatchlist: (signal?: AbortSignal) => jfetch<{ items: { stock_id: string; name?: string }[]; error?: string }>("/api/watchlist", { signal }),
+  getWatchlist: (signal?: AbortSignal) => jfetch<{ items: WatchItem[]; error?: string }>("/api/watchlist", { signal }),
+  addWatchlist: (stock_id: string, name?: string) => jfetch<{ ok: boolean; stock_id: string; name?: string; status: string }>("/api/watchlist", { method: "POST", body: JSON.stringify({ stock_id, name }) }),
+  removeWatchlist: (stockId: string) => jfetch<{ ok: boolean; stock_id: string; status: string }>(`/api/watchlist/${encodeURIComponent(stockId)}`, { method: "DELETE" }),
   startRun: (strategy_id: string) => jfetch<RunJob>("/api/runs", { method: "POST", body: JSON.stringify({ strategy_id }) }),
   getRun: (id: string, signal?: AbortSignal) => jfetch<RunJob>(`/api/runs/${encodeURIComponent(id)}`, { signal }),
   cancelRun: (id: string) => jfetch<RunJob>(`/api/runs/${encodeURIComponent(id)}`, { method: "DELETE" }),
