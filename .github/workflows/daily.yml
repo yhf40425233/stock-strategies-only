@@ -9,6 +9,7 @@ on:
 jobs:
   run-signal:
     runs-on: ubuntu-latest
+    environment: DEF
     timeout-minutes: 15
 
     steps:
