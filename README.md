@@ -18,8 +18,8 @@
 ---
 
 > **基本面 × 技術面 × 歷史回測** — 全自動掃描、評分、推播  
-> 每天收盤後自動跑，Telegram 收通知，Google Sheet 存紀錄  
-> 零伺服器成本，GitHub Actions 免費跑
+> 每天收盤後自動跑，Telegram 收通知，Supabase 存紀錄  
+> 零伺服器成本，GitHub Actions + Supabase 免費額度跑
 
 [![GitHub Actions](https://img.shields.io/badge/自動排程-GitHub_Actions-2088FF?logo=github-actions&logoColor=white)](#-github-actions-自動排程)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)](#)
@@ -36,8 +36,8 @@
    - `FINMIND_TOKEN`
    - `TELEGRAM_BOT_TOKEN`
    - `TELEGRAM_CHAT_ID`
-   - `GOOGLE_SHEET_ID`
-   - `GOOGLE_CREDS_JSON`
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_KEY`
 2. 到 **Actions** → **Telegram Smoke Test** → **Run workflow**。
 3. Telegram 收到測試訊息後，再跑 **V3 Daily Signal**。
 4. 測試成功後，每個交易日台灣時間 **14:30** 自動選股推播；**08:00** 會推夜盤盤前快報。
@@ -231,17 +231,17 @@ uv run python premarket.py
 一個 **單檔 Python 腳本**，幫你每天自動做三件事：
 
 ```
-Google Sheet 股票池 → 跑策略評分 → Telegram 推播 + Sheet 紀錄
+Supabase watchlist → 跑策略評分 → Telegram 推播 + Supabase 紀錄
 ```
 
-你只需要維護一張 Google Sheet 的觀察清單，系統每天台股收盤後自動：
+你只需要維護 Supabase 的 `watchlist` 表，系統每天台股收盤後自動：
 
 1. **抓資料** — 透過 FinMind API 取得基本面財報 + 日 K 線
 2. **跑策略** — 基本面篩選 → 技術面評分 → 3 年歷史回測
 3. **發通知** — Telegram 推播買進/觀察訊號，附完整進出場價位
-4. **存紀錄** — 結果寫回 Google Sheet，累積歷史追蹤
+4. **存紀錄** — 結果寫回 Supabase，累積歷史追蹤
 
-**不用租伺服器、不用學框架、不用碰資料庫。** Fork 這個 repo，設好環境變數，就會自動跑。
+**不用租伺服器、不用學框架。** Fork 這個 repo，開一個免費 Supabase 專案、設好環境變數，就會自動跑。
 
 ---
 
@@ -300,14 +300,13 @@ Google Sheet 股票池 → 跑策略評分 → Telegram 推播 + Sheet 紀錄
 
 ### 前置準備
 
-你需要準備四組免費的 API / 帳號：
+你需要準備三組免費的 API / 帳號：
 
 | 服務 | 用途 | 取得方式 |
 |------|------|----------|
 | [FinMind](https://finmindtrade.com/) | 台股財報 + K 線資料 | 免費註冊，拿 API token |
 | [Telegram Bot](https://t.me/BotFather) | 推播通知 | 找 @BotFather 建 bot |
-| [Google Sheet](https://sheets.google.com) | 股票池 + 訊號紀錄 | 建一張空的 Sheet |
-| [GCP Service Account](https://console.cloud.google.com/) | 程式讀寫 Sheet 的權限 | 建 SA，下載 JSON 金鑰 |
+| [Supabase](https://supabase.com) | 股票池 + 訊號紀錄 | 開免費專案，建三張表 |
 
 ### Step 1：Fork & Clone
 
@@ -317,30 +316,40 @@ git clone https://github.com/<你的帳號>/stock-strategies-only.git
 cd stock-strategies-only
 ```
 
-### Step 2：建立 Google Sheet
+### Step 2：建立 Supabase 資料表
 
-建一張新的 Google Sheet，第一個分頁命名為 **`Watchlist`**，欄位如下：
+1. 到 [Supabase](https://supabase.com) 開一個免費專案
+2. 左側 **SQL Editor** → **New query**，貼上 `sql/supabase.sql` 的內容並執行
+3. 左側 **Table Editor** → `watchlist` → **Insert row**，加入要追蹤的股票：
 
 | stock_id | name | category | enabled |
 |----------|------|----------|---------|
-| 2330 | 台積電 | AI | TRUE |
-| 2308 | 台達電 | CPO | TRUE |
-| 2049 | 上銀 | 機器人 | TRUE |
+| 2330 | 台積電 | AI | true |
+| 2308 | 台達電 | CPO | true |
+| 2049 | 上銀 | 機器人 | true |
 
 - `stock_id` — 台股代號
 - `category` — 自訂類股分類（用於類股強弱排名）
-- `enabled` — 設 `FALSE` 可暫停追蹤，不用刪除
+- `enabled` — 設 `false` 可暫停追蹤，不用刪除
 
-> `Signals` 分頁不用手動建，程式第一次跑會自動建立。
+> `signals`、`performance` 兩張表不用手動填，程式第一次跑會自動寫入。
 
-記下 Sheet ID（網址中 `https://docs.google.com/spreadsheets/d/【這段】/edit`）。
+### Step 3：取得 Supabase API key
 
-### Step 3：設定 Google Service Account
+到 **Project Settings** → **API**，記下：
 
-1. 到 [Google Cloud Console](https://console.cloud.google.com/) 建專案
-2. 啟用 **Google Sheets API** 和 **Google Drive API**
-3. 建立 **Service Account**，下載 JSON 金鑰
-4. 把 JSON 裡的 `client_email`（長得像 `xxx@xxx.iam.gserviceaccount.com`）加到你的 Google Sheet 共用權限（**編輯者**）
+- **Project URL** → `SUPABASE_URL`
+- **service_role key**（`secret` 頁籤）→ `SUPABASE_SERVICE_KEY`
+
+> 用 `service_role`，不要用 `anon`——程式需要寫入資料表。這把 key 只放後端 / GitHub Secrets，不要進前端 bundle。
+
+### 舊 Google Sheet 資料遷移（選用）
+
+把原本三個分頁各匯出成 CSV（檔名 `Watchlist.csv`、`Signals.csv`、`Performance.csv`）放在同一目錄，執行：
+
+```bash
+uv run python scripts/migrate_sheet_to_supabase.py <CSV 目錄>
+```
 
 ### Step 4：設定 Telegram Bot
 
@@ -368,7 +377,7 @@ cp .env.example .env
 uv run python main.py
 ```
 
-成功的話，你的 Telegram 會收到選股通知，Google Sheet 的 Signals 分頁會出現新資料。
+成功的話，你的 Telegram 會收到選股通知，Supabase 的 `signals` 表會出現新資料。
 
 ### Step 7：GitHub Actions 自動排程
 
@@ -381,8 +390,8 @@ uv run python main.py
 | `FINMIND_TOKEN` | 你的 FinMind API token |
 | `TELEGRAM_BOT_TOKEN` | 你的 Telegram Bot token |
 | `TELEGRAM_CHAT_ID` | 你的 Telegram Chat ID |
-| `GOOGLE_SHEET_ID` | 你的 Google Sheet ID |
-| `GOOGLE_CREDS_JSON` | Service Account JSON **整串貼進去** |
+| `SUPABASE_URL` | Project URL（`https://xxx.supabase.co`） |
+| `SUPABASE_SERVICE_KEY` | service_role key **整串貼進去** |
 
 > 不要把這五個值填到 **Variables**。本 repo 的 workflow 讀的是 `${{ secrets.FINMIND_TOKEN }}` 這種 `secrets.*`，如果填到 Variables，Actions 會顯示 `Missing ...` 或在執行時讀不到 token。Variables 只適合放非敏感設定，例如未來如果要自訂掃描檔數、策略名稱、debug 開關，才放那邊。
 
@@ -407,7 +416,8 @@ uv run python main.py
 | `Missing TELEGRAM_BOT_TOKEN` | secret 沒設或名稱拼錯 | 到 repo 的 Actions secrets 新增同名 secret |
 | `401 Unauthorized` | Telegram bot token 錯 | 回 @BotFather 重新複製 token |
 | `400 chat not found` | `TELEGRAM_CHAT_ID` 錯，或你還沒打開 bot | 先對你的 bot 按 `/start`，再重新查 chat id |
-| `讀取 watchlist 失敗` | Google Sheet secret 或分享權限錯 | 確認 `GOOGLE_CREDS_JSON` 是整串 JSON，且 service account email 已被加到 Sheet 編輯者 |
+| `讀取 watchlist 失敗` | Supabase URL / key 錯，或資料表還沒建 | 確認 `SUPABASE_URL`、`SUPABASE_SERVICE_KEY` 正確，且已在 SQL Editor 執行過 `sql/supabase.sql` |
+| `403 permission denied for table ...` | service_role 沒有表的讀寫權限 | 在 SQL Editor 執行 `sql/supabase.sql` 最下方的兩行 `grant`（可重複執行） |
 | FinMind request/rate limit | `FINMIND_TOKEN` 錯或 API 額度暫時被打滿 | 確認 token，稍後重跑 workflow |
 
 > GitHub Actions 免費額度：Private repo 每月 2000 分鐘，這個 workflow 每次約 2 分鐘，每月最多跑 22 天（交易日）= 44 分鐘，完全免費。
@@ -538,13 +548,13 @@ signal_score = round(
 ```
 【收盤後 14:30 — main.py 選股】
 ┌─────────────┐     ┌──────────────┐     ┌─────────────┐
-│ Google Sheet │────▶│  Python 腳本  │────▶│  Telegram   │
-│  (Watchlist) │     │              │     │  (通知推播)  │
+│  Supabase    │────▶│  Python 腳本  │────▶│  Telegram   │
+│  (watchlist) │     │              │     │  (通知推播)  │
 └─────────────┘     │  1. 讀觀察清單 │     └─────────────┘
                     │  2. FinMind API│
 ┌─────────────┐     │  3. 策略評分   │     ┌─────────────┐
-│   FinMind   │────▶│  4. 歷史回測   │────▶│ Google Sheet │
-│ (財報 + K線) │     │  5. 發通知     │     │  (Signals)  │
+│   FinMind   │────▶│  4. 歷史回測   │────▶│  Supabase   │
+│ (財報 + K線) │     │  5. 發通知     │     │  (signals)  │
 └─────────────┘     └──────────────┘     └─────────────┘
 
 【盤前 08:00 — premarket.py 夜盤快報】
@@ -553,8 +563,8 @@ signal_score = round(
 │ (台指期夜盤) │     │  → 開盤方向    │     │ (盤前快報)   │
 └─────────────┘     │  + 疊加昨日訊號 │     └─────────────┘
 ┌─────────────┐     │  (順風/逆風)   │
-│ Google Sheet │────▶│              │
-│  (Signals)  │     └──────────────┘
+│  Supabase   │────▶│              │
+│  (signals)  │     └──────────────┘
 └─────────────┘
 
          ┌──────────────────────────┐
@@ -574,7 +584,7 @@ stock-strategies-only/
 ├── premarket.py               # 入口②：盤前 08:00 夜盤快報
 ├── stock_strategies/
 │   ├── config.py              # 策略參數 & 常數（含夜盤門檻）
-│   ├── sheet.py               # Google Sheet 讀寫
+│   ├── sheet.py               # Supabase 讀寫（沿用舊函式簽章）
 │   ├── data.py                # FinMind API 資料抓取
 │   ├── market.py              # 大盤濾鏡（加權指數月線）
 │   ├── night_session.py       # 夜盤抓取 + 開盤方向分類
@@ -582,6 +592,8 @@ stock-strategies-only/
 │   ├── backtest.py            # 歷史回測
 │   ├── evaluate.py            # 綜合評估（組合以上模組）
 │   └── notify.py              # Telegram 格式化 + 發送
+├── sql/supabase.sql           # 資料表 DDL（Supabase SQL Editor 執行一次）
+├── scripts/                   # 一次性工具（Google Sheet CSV → Supabase）
 ├── pyproject.toml             # Python 依賴管理（uv）
 ├── uv.lock                    # 鎖定版本
 ├── .github/workflows/
@@ -639,14 +651,14 @@ Private repo 每月免費 2000 分鐘，這個 workflow 每次約 2 分鐘，每
 </details>
 
 <details>
-<summary><b>怎麼用 AI 助手管理觀察清單？</b></summary>
+<summary><b>怎麼管理觀察清單？</b></summary>
 
-如果你有接 Google Sheets MCP（如 Claude Desktop），可以直接用對話操作：
+到 Supabase **Table Editor** → `watchlist` 直接新增 / 修改資料列即可。
 
-> 「把 2330 台積電加進 watchlist，category 放 AI」  
-> 「先把 3081 聯亞停掉，還沒反轉」
+- 新增：填 `stock_id`、`name`、`category`，`enabled` 保持 `true`
+- 暫停追蹤：把 `enabled` 改成 `false`，不用刪除（保留歷史）
 
-下次排程自動納入或排除。
+下次排程自動納入或排除。程式也提供 `add_to_watchlist()` / `remove_from_watchlist()` 兩個函式可供腳本呼叫。
 
 </details>
 
@@ -655,7 +667,7 @@ Private repo 每月免費 2000 分鐘，這個 workflow 每次約 2 分鐘，每
 ## 🖼️ Web UI 介面預覽
 
 **1. Dashboard — 一鍵執行今日選股與即時觀察池**
-自動讀取 Google Sheet 觀察池股票，選定策略後一鍵啟動選股。
+自動讀取 Supabase 觀察池股票，選定策略後一鍵啟動選股。
 
 ![Dashboard 儀表板](assets/ui-dashboard-live.png)
 

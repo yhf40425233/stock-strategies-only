@@ -154,7 +154,7 @@ def watchlist():
     try:
         return {"items": read_watchlist()}
     except Exception as e:
-        # 沒設定 Google Sheet 時不要整個 500
+        # 沒設定 Supabase 時不要整個 500
         return {"items": [], "error": str(e)}
 
 

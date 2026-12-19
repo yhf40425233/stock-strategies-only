@@ -371,7 +371,7 @@ def format_premarket(night: dict | None, signals: list[dict]) -> str:
     """夜盤盤前快報：夜盤方向預判 + 疊加昨日 BUY/WATCH 訊號。
 
     night   — night_session.get_night_session() 的回傳（可能為 None）
-    signals — sheet.read_latest_signals() 的回傳（Sheet 扁平 dict，最新在最前）
+    signals — sheet.read_latest_signals() 的回傳（扁平 dict，最新在最前）
     """
     from .night_session import tailwind_tag, bias_guidance
 

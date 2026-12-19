@@ -42,8 +42,8 @@ REQUIRED_ENV = [
     "FINMIND_TOKEN",
     "TELEGRAM_BOT_TOKEN",
     "TELEGRAM_CHAT_ID",
-    "GOOGLE_SHEET_ID",
-    "GOOGLE_CREDS_JSON",
+    "SUPABASE_URL",
+    "SUPABASE_SERVICE_KEY",
 ]
 
 
@@ -98,7 +98,7 @@ def main():
     print(f"\n{buy_count} BUY, {watch_count} WATCH")
 
     # 5. 寫回 Signals 分頁
-    print("寫回 Google Sheet (Signals)...")
+    print("寫入 Supabase (signals)...")
     append_signals(results)
 
     # 6. 更新 Performance 成績單（追蹤舊 BUY + 附上今日新 BUY）
@@ -144,7 +144,7 @@ def _format_perf_message(stats: dict) -> str:
         f"觸及停利 +{int(0.10 * 100)}%: {stats['hit_target']} 次",
         f"觸及停損 -{int(0.08 * 100)}%: {stats['hit_stop']} 次",
         "",
-        "_完整紀錄見 Google Sheet『Performance』分頁_",
+        "_完整紀錄見 Supabase『performance』表_",
     ]
     return "\n".join(lines)
 

@@ -3,7 +3,7 @@
 ## GitHub Actions 排程
 
 - 只執行 `.github/workflows/` 下的檔；根目錄 `daily.yml`、`premarket.yml` 只是範本，改它們不影響排程。
-- 五個 secrets（`FINMIND_TOKEN`、`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`、`GOOGLE_SHEET_ID`、`GOOGLE_CREDS_JSON`）必須放 **Secrets**；workflow 讀的是 `secrets.*`，放 Variables 讀不到。
+- 五個 secrets（`FINMIND_TOKEN`、`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`、`SUPABASE_URL`、`SUPABASE_SERVICE_KEY`）必須放 **Secrets**；workflow 讀的是 `secrets.*`，放 Variables 讀不到。
 
 ## API 選股任務（`api/services/runs.py`）
 

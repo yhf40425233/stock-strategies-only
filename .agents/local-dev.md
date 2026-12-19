@@ -13,5 +13,5 @@ cd web && npm run dev
 
 ## 環境變數
 
-- 根目錄 `.env`（範本 `.env.example`）：`FINMIND_TOKEN`、`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`、`GOOGLE_SHEET_ID`、`GOOGLE_CREDS_JSON`；`GEMINI_API_KEY` 可選（AI 生策略用）。
+- 根目錄 `.env`（範本 `.env.example`）：`FINMIND_TOKEN`、`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`、`SUPABASE_URL`、`SUPABASE_SERVICE_KEY`；`GEMINI_API_KEY` 可選（AI 生策略用）。
 - `web/.env.local`：設 `NEXT_PUBLIC_API_BASE=http://localhost:8000` 讓前端直連後端；預設走 Next.js rewrite 代理到 :8000，長請求可能被 proxy 中斷。

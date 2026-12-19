@@ -36,7 +36,7 @@ def update_performance(
 ) -> list[dict]:
     """補齊舊訊號的 T+1/T+5/T+10/T+20，再附上今日新 BUY。
 
-    回傳要寫回 Google Sheet 的完整紀錄清單。
+    回傳要寫回 Supabase 的完整紀錄清單。
     """
     records = [dict(r) for r in existing]  # 拷貝一份避免 side effect
 
