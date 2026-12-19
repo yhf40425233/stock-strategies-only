@@ -343,14 +343,6 @@ cd stock-strategies-only
 
 > 用 `service_role`，不要用 `anon`——程式需要寫入資料表。這把 key 只放後端 / GitHub Secrets，不要進前端 bundle。
 
-### 舊 Google Sheet 資料遷移（選用）
-
-把原本三個分頁各匯出成 CSV（檔名 `Watchlist.csv`、`Signals.csv`、`Performance.csv`）放在同一目錄，執行：
-
-```bash
-uv run python scripts/migrate_sheet_to_supabase.py <CSV 目錄>
-```
-
 ### Step 4：設定 Telegram Bot
 
 1. Telegram 搜尋 **@BotFather**，輸入 `/newbot` 建立機器人，拿到 `BOT_TOKEN`
