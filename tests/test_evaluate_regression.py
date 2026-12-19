@@ -30,3 +30,22 @@ def test_notifications_handle_missing_and_zero_winrate(winrate, label):
         "components": {"backtest_winrate": winrate, "backtest_samples": 0},
     }
     assert label in "\n".join(format_messages([stock]))
+
+
+def test_fundamental_pass_is_json_serializable(monkeypatch):
+    """eps/roe 是 numpy 標量，fund_pass 必須轉成原生 bool，否則 FastAPI 序列化會炸。"""
+    import numpy as np
+    from fastapi.encoders import jsonable_encoder
+
+    monkeypatch.setattr(module, "get_fundamental", lambda _: {
+        "eps": {2024: np.float64(5.1), 2025: np.float64(6.2)},
+        "roe": {2024: np.float64(16.0), 2025: np.float64(18.0)},
+    })
+    monkeypatch.setattr(module, "get_price_history", lambda *_: make_price_df())
+    monkeypatch.setattr(module, "backtest", lambda *_: {"winrate": 0.6, "samples": 10})
+    result = module.evaluate("2330", "test", {"params": {
+        "weight_fundamental": 1, "weight_technical": 0, "weight_backtest": 0,
+        "use_volume_patterns": False,
+    }})
+    assert result["components"]["fundamental_pass"] is True
+    assert jsonable_encoder(result)  # 序列化不拋 ValueError

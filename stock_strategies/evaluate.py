@@ -27,7 +27,8 @@ def evaluate(stock_id: str, name: str, strategy: dict | None = None) -> Optional
         fund = get_fundamental(stock_id)
         eps_vals = list(fund["eps"].values())
         roe_vals = list(fund["roe"].values())
-        fund_pass = (
+        # bool()：eps/roe 為 numpy 標量，比較結果是 np.bool_，FastAPI 無法序列化
+        fund_pass = bool(
             len(eps_vals) >= 2
             and len(roe_vals) >= 2
             and min(eps_vals) > params["eps_threshold"]
