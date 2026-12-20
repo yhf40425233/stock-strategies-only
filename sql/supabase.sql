@@ -47,8 +47,16 @@ create table if not exists performance (
     primary key (signal_date, stock_id)
 );
 
+create table taiwanstockinfo (
+    stock_id     text primary key,
+    industry_type text[] not null default '{}',
+    name         text,
+    market_type  text,
+    update_date  date not null default '1900-01-01'::date
+);
+
 -- service_role 需要有表的讀寫權限；少了這段 PostgREST 會回 403 permission denied
 grant usage on schema public to service_role;
 grant select, insert, update, delete
-  on public.watchlist, public.signals, public.performance
+  on public.watchlist, public.signals, public.performance, public.taiwanstockinfo
   to service_role;
