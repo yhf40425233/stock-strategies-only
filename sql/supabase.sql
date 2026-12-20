@@ -3,8 +3,6 @@
 
 create table if not exists watchlist (
     stock_id text primary key,
-    name     text,
-    category text,
     enabled  boolean not null default true
 );
 

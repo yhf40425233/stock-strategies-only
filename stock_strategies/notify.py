@@ -88,8 +88,15 @@ def _explain_why(s: dict) -> str:
 
 
 def _sector_summary(signals: list[dict], watchlist: list[dict]) -> list[str]:
-    """類股強弱分析"""
-    cat_map = {str(w["stock_id"]): w.get("category", "其他") for w in watchlist}
+    """產業強弱分析"""
+    def _cat(w):
+        cat = w.get("category")
+        if cat:
+            return cat
+        inds = w.get("industry_type") or []
+        return inds[0] if isinstance(inds, list) and inds else "其他"
+
+    cat_map = {str(w["stock_id"]): _cat(w) for w in watchlist}
     sectors = {}
     for s in signals:
         cat = cat_map.get(s["stock_id"], "其他")

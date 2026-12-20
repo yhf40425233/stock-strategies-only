@@ -1,7 +1,7 @@
 """讀寫 Supabase（PostgREST）的 watchlist / signals / performance。
 
-為維持呼叫端相容，函式簽章與回傳的扁平 dict 格式沿用舊 Google Sheet 版本。
-signals / performance 的日期用 date、數值用 decimal，其餘欄位沿用字串語意。
+外部呼叫點維持相容，方法名稱與回傳的基本 dict 格式沿用 Google Sheet 時期。
+signals / performance 欄位使用 date、數值用 decimal，其餘欄位仍用字串語意。
 """
 
 import os
@@ -34,7 +34,7 @@ NUMERIC_COLUMNS = {
 
 
 def _cell(value, column: str):
-    """把 Sheet 的空值轉成 NULL；數字字串轉成數值，其餘保留原值。"""
+    """把 Sheet 時期的空值轉成 NULL；數字字串轉成數值，其餘保留原值。"""
     if value is None or str(value).strip() == "":
         return None
     if column in NUMERIC_COLUMNS and isinstance(value, str):
@@ -60,7 +60,7 @@ def _request(method: str, table: str, *, params: dict | None = None,
         method, url, headers=headers, params=params, json=payload, timeout=30
     )
     if resp.status_code >= 400:
-        # Supabase 的 403 body 會指明是哪張表缺 GRANT，直接帶出來比較好查
+        # Supabase 的 403 body 會帶出真正原因（常見是沒 GRANT），直接帶出來方便查。
         raise requests.HTTPError(
             f"{resp.status_code} {resp.reason} {resp.url} | {resp.text[:500]}",
             response=resp,
@@ -68,13 +68,44 @@ def _request(method: str, table: str, *, params: dict | None = None,
     return resp.json() if resp.content else []
 
 
-def read_watchlist() -> list[dict]:
-    """從 watchlist 表讀取已啟用的股票清單"""
-    return _request(
-        "GET", "watchlist",
-        params={"select": "*", "enabled": "eq.true"},
+def _read_taiwanstockinfo(stock_ids: list[str]) -> dict[str, dict]:
+    if not stock_ids:
+        return {}
+    rows = _request(
+        "GET", "taiwanstockinfo",
+        params={
+            "select": "stock_id,name,industry_type,market_type,update_date",
+            "stock_id": f"in.({','.join(stock_ids)})",
+        },
         prefer="",
     )
+    return {str(r["stock_id"]): r for r in rows if r.get("stock_id")}
+
+
+def read_watchlist() -> list[dict]:
+    """從 watchlist 表讀取已啟用的股票清單，並補上 taiwanstockinfo 顯示欄位。"""
+    rows = _request(
+        "GET", "watchlist",
+        params={"select": "stock_id,enabled", "enabled": "eq.true", "order": "stock_id.asc"},
+        prefer="",
+    )
+    info_by_id = _read_taiwanstockinfo([str(r["stock_id"]) for r in rows if r.get("stock_id")])
+    items = []
+    for row in rows:
+        sid = str(row["stock_id"])
+        info = info_by_id.get(sid, {})
+        industries = info.get("industry_type") or []
+        if not isinstance(industries, list):
+            industries = [str(industries)]
+        items.append({
+            "stock_id": sid,
+            "enabled": bool(row.get("enabled", True)),
+            "name": info.get("name") or "",
+            "industry_type": industries,
+            "market_type": info.get("market_type") or "",
+            "update_date": info.get("update_date"),
+        })
+    return items
 
 
 def append_signals(signals: list[dict]):
@@ -104,46 +135,38 @@ def append_signals(signals: list[dict]):
             col: _cell(value, col)
             for col, value in zip(SIGNAL_COLUMNS, values)
         })
-    # PK 是 (date, stock_id)：同日重跑要覆蓋，不能 append
+    # PK 是 (date, stock_id)：同天重跑要覆寫，不要 append
     _request(
         "POST", "signals", payload=rows,
         prefer="resolution=merge-duplicates",
     )
 
 
-def add_to_watchlist(stock_id: str, name: str = "") -> dict:
-    """加一檔到 watchlist；已停用則重新啟用，已啟用則不重複加。"""
+def add_to_watchlist(stock_id: str) -> dict:
+    """加入一檔到 watchlist；已存在則重新啟用，已啟用則不重複新增。"""
     sid = str(stock_id).strip()
     rows = _request(
         "GET", "watchlist",
-        params={"select": "*", "stock_id": f"eq.{sid}"},
+        params={"select": "stock_id,enabled", "stock_id": f"eq.{sid}"},
         prefer="",
     )
     if rows:
         row = rows[0]
-        result = {
-            "status": "exists" if row.get("enabled") else "reenabled",
-            "stock_id": sid,
-            "name": row.get("name") or name,
-        }
         if not row.get("enabled"):
             _request(
                 "PATCH", "watchlist",
                 params={"stock_id": f"eq.{sid}"},
                 payload={"enabled": True},
             )
-        return result
+            return {"status": "reenabled", "stock_id": sid}
+        return {"status": "exists", "stock_id": sid}
 
-    _request(
-        "POST", "watchlist",
-        payload=[{"stock_id": sid, "name": name, "enabled": True,
-                  "category": ""}],
-    )
-    return {"status": "added", "stock_id": sid, "name": name}
+    _request("POST", "watchlist", payload=[{"stock_id": sid, "enabled": True}])
+    return {"status": "added", "stock_id": sid}
 
 
 def remove_from_watchlist(stock_id: str) -> dict:
-    """把 watchlist 該 stock_id 停用（軟刪除，保留歷史）"""
+    """將 watchlist 的 stock_id 停用（不刪除，保留歷史）"""
     sid = str(stock_id).strip()
     rows = _request(
         "GET", "watchlist",
@@ -161,7 +184,7 @@ def remove_from_watchlist(stock_id: str) -> dict:
 
 
 def read_latest_signals(limit: int = 50) -> list[dict]:
-    """讀最近 N 筆訊號（最新在最前；還沒跑過則回空 list）"""
+    """讀最近 N 筆訊號（最新在最前；尚未依題材分組）"""
     return _request(
         "GET", "signals",
         params={
@@ -174,7 +197,7 @@ def read_latest_signals(limit: int = 50) -> list[dict]:
 
 
 def read_performance() -> list[dict]:
-    """讀取全部成績單追蹤紀錄"""
+    """讀績效追蹤全表內容"""
     return _request(
         "GET", "performance",
         params={"select": "*", "order": "signal_date.asc,stock_id.asc"},
@@ -183,7 +206,7 @@ def read_performance() -> list[dict]:
 
 
 def write_performance(records: list[dict]):
-    """整張 performance 表清空重寫（紀錄數不多，效率 OK）"""
+    """全量寫回 performance 表（資料不多，效率 OK）"""
     rows = [
         {h: _cell(r.get(h), h) for h in PERFORMANCE_HEADERS}
         for r in records

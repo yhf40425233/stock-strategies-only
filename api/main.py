@@ -91,12 +91,6 @@ class RunIn(BaseModel):
 
 class WatchlistIn(BaseModel):
     stock_id: str = Field(..., pattern=r"^[A-Za-z0-9]{1,20}$")
-    name: str = Field("", max_length=60)
-
-    @field_validator("name")
-    @classmethod
-    def clean_name(cls, value: str):
-        return value.strip()
 
 
 # ---------- Routes ----------
@@ -171,7 +165,7 @@ def watchlist():
 @app.post("/api/watchlist")
 def create_watchlist_item(payload: WatchlistIn):
     try:
-        result = add_to_watchlist(payload.stock_id, payload.name)
+        result = add_to_watchlist(payload.stock_id)
         return {"ok": True, **result}
     except Exception as e:
         raise HTTPException(500, f"新增觀察清單失敗：{e}") from e

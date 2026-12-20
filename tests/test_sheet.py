@@ -1,4 +1,4 @@
-"""storage 層契約測試：不打網路，只驗證 PostgREST 請求與回傳格式。"""
+"""storage 層單元測試：不打真實網路，只檢查 PostgREST 請求與回傳格式。"""
 
 import json
 
@@ -48,16 +48,30 @@ def test_request_error_includes_supabase_body(monkeypatch):
         sheet.read_watchlist()
 
 
-def test_read_watchlist_filters_enabled(api):
+def test_read_watchlist_joins_taiwanstockinfo(api):
     calls, replies = api
-    replies.append([{"stock_id": "2330", "name": "台積電", "category": "AI"}])
+    replies.append([{"stock_id": "2330", "enabled": True}])
+    replies.append([{
+        "stock_id": "2330", "name": "台積電", "industry_type": ["半導體業", "電子工業"],
+        "market_type": "twse", "update_date": "2024-01-01",
+    }])
     rows = sheet.read_watchlist()
 
-    assert rows[0]["stock_id"] == "2330"
+    assert rows == [{
+        "stock_id": "2330",
+        "enabled": True,
+        "name": "台積電",
+        "industry_type": ["半導體業", "電子工業"],
+        "market_type": "twse",
+        "update_date": "2024-01-01",
+    }]
     method, url, kw = calls[0]
     assert (method, url) == ("GET", "https://example.supabase.co/rest/v1/watchlist")
+    assert kw["params"]["select"] == "stock_id,enabled"
     assert kw["params"]["enabled"] == "eq.true"
-    assert kw["headers"]["Authorization"] == "Bearer test-key"
+    _, url2, kw2 = calls[1]
+    assert url2.endswith("/taiwanstockinfo")
+    assert kw2["params"]["stock_id"] == "in.(2330)"
 
 
 def test_append_signals_maps_columns(api):
@@ -77,7 +91,7 @@ def test_append_signals_maps_columns(api):
     assert row["position_pct"] == 10
     assert row["tech_signals"] == "突破"
     assert row["risk_notes"] == "停損 8%"
-    assert row["entry_price"] is None  # 空值不能寫進 decimal
+    assert row["entry_price"] is None  # 空值不寫成 decimal
     assert row["winrate"] == 60
     assert row["samples"] is None
     assert set(row) == set(sheet.SIGNAL_COLUMNS)
@@ -95,18 +109,19 @@ def test_read_latest_signals_newest_first(api):
 
 def test_add_to_watchlist_statuses(api):
     calls, replies = api
-    replies.append([{"stock_id": "2330", "name": "台積電", "enabled": True}])
+    replies.append([{"stock_id": "2330", "enabled": True}])
     assert sheet.add_to_watchlist("2330")["status"] == "exists"
     assert len(calls) == 1
 
-    replies.append([{"stock_id": "2330", "name": "台積電", "enabled": False}])
+    replies.append([{"stock_id": "2330", "enabled": False}])
     assert sheet.add_to_watchlist("2330")["status"] == "reenabled"
     assert calls[-1][0] == "PATCH"
     assert calls[-1][2]["json"] == {"enabled": True}
 
     replies.append([])
-    assert sheet.add_to_watchlist("2308", "台達電")["status"] == "added"
+    assert sheet.add_to_watchlist("2308")["status"] == "added"
     assert calls[-1][0] == "POST"
+    assert calls[-1][2]["json"] == [{"stock_id": "2308", "enabled": True}]
 
 
 def test_remove_from_watchlist(api):
@@ -123,7 +138,7 @@ def test_remove_from_watchlist(api):
 def test_write_performance_clears_then_inserts(api):
     calls, _ = api
     sheet.write_performance([])
-    assert calls == []  # 空資料不要清空既有紀錄
+    assert calls == []  # 空資料不必清空再寫入
 
     sheet.write_performance([{
         "signal_date": "2026-12-19", "stock_id": "2330",
